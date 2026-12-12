@@ -1,6 +1,5 @@
-import { randomUUID } from "crypto";
-import { promises as fs } from "fs";
-import path from "path";
+import type { Event as EventRow } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
 
 export type EventErrors = {
   name?: string;
@@ -25,19 +24,22 @@ export type EventItem = {
   createdAt: string;
 };
 
-function eventsDataFile(): string {
-  return path.join(process.cwd(), "data", "events.json");
+function toEventItem(row: EventRow): EventItem {
+  return {
+    id: row.id,
+    name: row.name,
+    eventLink: row.eventLink,
+    myLink: row.myLink,
+    takeaway: row.takeaway,
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 export async function readEvents(): Promise<EventItem[]> {
-  try {
-    const parsed: unknown = JSON.parse(
-      await fs.readFile(eventsDataFile(), "utf8")
-    );
-    return Array.isArray(parsed) ? (parsed as EventItem[]) : [];
-  } catch {
-    return [];
-  }
+  const rows = await prisma.event.findMany({
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(toEventItem);
 }
 
 function isValidUrl(value: string): boolean {
@@ -63,55 +65,42 @@ export function validateEventInput(input: EventInput): EventErrors {
 }
 
 export async function saveEvent(input: EventInput): Promise<EventItem> {
-  const event: EventItem = {
-    id: randomUUID(),
-    ...input,
-    createdAt: new Date().toISOString(),
-  };
-
-  const events = await readEvents();
-  events.push(event);
-
-  const dataDir = path.dirname(eventsDataFile());
-  await fs.mkdir(dataDir, { recursive: true });
-  await fs.writeFile(
-    eventsDataFile(),
-    JSON.stringify(events, null, 2) + "\n",
-    "utf8"
-  );
-
-  return event;
+  const row = await prisma.event.create({
+    data: {
+      name: input.name,
+      eventLink: input.eventLink,
+      myLink: input.myLink,
+      takeaway: input.takeaway,
+    },
+  });
+  return toEventItem(row);
 }
 
 export async function updateEvent(
   id: string,
   input: EventInput
 ): Promise<EventItem | null> {
-  const events = await readEvents();
-  const index = events.findIndex((event) => event.id === id);
-  if (index === -1) return null;
-
-  const updated: EventItem = { ...events[index], ...input };
-  events[index] = updated;
-
-  await fs.writeFile(
-    eventsDataFile(),
-    JSON.stringify(events, null, 2) + "\n",
-    "utf8"
-  );
-
-  return updated;
+  try {
+    const row = await prisma.event.update({
+      where: { id },
+      data: {
+        name: input.name,
+        eventLink: input.eventLink,
+        myLink: input.myLink,
+        takeaway: input.takeaway,
+      },
+    });
+    return toEventItem(row);
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteEvent(id: string): Promise<boolean> {
-  const events = await readEvents();
-  const remaining = events.filter((event) => event.id !== id);
-  if (remaining.length === events.length) return false;
-
-  await fs.writeFile(
-    eventsDataFile(),
-    JSON.stringify(remaining, null, 2) + "\n",
-    "utf8"
-  );
-  return true;
+  try {
+    await prisma.event.delete({ where: { id } });
+    return true;
+  } catch {
+    return false;
+  }
 }

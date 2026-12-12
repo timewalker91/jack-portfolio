@@ -1,17 +1,33 @@
-import { randomUUID } from "crypto";
-import { promises as fs } from "fs";
-import path from "path";
+import type {
+  ContactMessage as ContactMessageRow,
+} from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
 
 export type ContactErrors = {
   name?: string;
   email?: string;
   message?: string;
+  categoryId?: string;
+  projectId?: string;
 };
 
 export type ContactInput = {
   name: string;
   email: string;
   message: string;
+  categoryId: string;
+  projectId?: string | null;
+};
+
+export type ContactCategoryInfo = {
+  id: string;
+  name: string;
+};
+
+export type ContactProjectInfo = {
+  id: string;
+  slug: string;
+  title: string;
 };
 
 export type ContactSubmission = {
@@ -20,7 +36,39 @@ export type ContactSubmission = {
   email: string;
   message: string;
   submittedAt: string;
+  category: ContactCategoryInfo;
+  project: ContactProjectInfo | null;
 };
+
+const messageInclude = {
+  category: true,
+  project: true,
+} as const;
+
+type ContactMessageRowWithRelations = ContactMessageRow & {
+  category: ContactCategoryInfo;
+  project: ContactProjectInfo | null;
+};
+
+function toContactSubmission(
+  row: ContactMessageRowWithRelations
+): ContactSubmission {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    message: row.message,
+    submittedAt: row.submittedAt.toISOString(),
+    category: { id: row.category.id, name: row.category.name },
+    project: row.project
+      ? {
+          id: row.project.id,
+          slug: row.project.slug,
+          title: row.project.title,
+        }
+      : null,
+  };
+}
 
 function validateEmail(email: string): string | undefined {
   if (!email) return "Email can't be empty.";
@@ -37,78 +85,98 @@ function validateEmail(email: string): string | undefined {
   return undefined;
 }
 
-export function validateContactInput(input: ContactInput): ContactErrors {
+export async function validateContactInput(
+  input: ContactInput
+): Promise<ContactErrors> {
   const errors: ContactErrors = {};
   if (!input.name) errors.name = "Name can't be empty.";
   const emailError = validateEmail(input.email);
   if (emailError) errors.email = emailError;
   if (!input.message) errors.message = "Message can't be empty.";
+
+  const category = input.categoryId
+    ? await prisma.category.findUnique({ where: { id: input.categoryId } })
+    : null;
+  if (!category) errors.categoryId = "Please pick a valid category.";
+
+  if (input.projectId) {
+    const project = await prisma.project.findUnique({
+      where: { id: input.projectId },
+    });
+    if (!project) errors.projectId = "Selected project doesn't exist.";
+  }
+
   return errors;
 }
 
-function contactDataFile(): string {
-  return path.join(process.cwd(), "data", "contact-submissions.json");
+export async function readContactCategories(): Promise<
+  ContactCategoryInfo[]
+> {
+  const rows = await prisma.category.findMany({ orderBy: { name: "asc" } });
+  return rows.map((row) => ({ id: row.id, name: row.name }));
 }
 
 export async function readContactSubmissions(): Promise<ContactSubmission[]> {
-  try {
-    const parsed: unknown = JSON.parse(
-      await fs.readFile(contactDataFile(), "utf8")
-    );
-    return Array.isArray(parsed) ? (parsed as ContactSubmission[]) : [];
-  } catch {
-    return [];
-  }
+  const rows = await prisma.contactMessage.findMany({
+    include: messageInclude,
+    orderBy: { submittedAt: "asc" },
+  });
+  return rows.map(toContactSubmission);
 }
 
-async function writeContactSubmissions(
-  submissions: ContactSubmission[]
-): Promise<void> {
-  const dataDir = path.dirname(contactDataFile());
-  await fs.mkdir(dataDir, { recursive: true });
-  await fs.writeFile(
-    contactDataFile(),
-    JSON.stringify(submissions, null, 2) + "\n",
-    "utf8"
-  );
+export async function getContactSubmission(
+  id: string
+): Promise<ContactSubmission | null> {
+  const row = await prisma.contactMessage.findUnique({
+    where: { id },
+    include: messageInclude,
+  });
+  return row ? toContactSubmission(row) : null;
 }
 
 export async function saveContactSubmission(
   input: ContactInput
 ): Promise<ContactSubmission> {
-  const submission: ContactSubmission = {
-    id: randomUUID(),
-    ...input,
-    submittedAt: new Date().toISOString(),
-  };
-
-  const submissions = await readContactSubmissions();
-  submissions.push(submission);
-  await writeContactSubmissions(submissions);
-
-  return submission;
+  const row = await prisma.contactMessage.create({
+    data: {
+      name: input.name,
+      email: input.email,
+      message: input.message,
+      categoryId: input.categoryId,
+      projectId: input.projectId || null,
+    },
+    include: messageInclude,
+  });
+  return toContactSubmission(row);
 }
 
 export async function updateContactSubmission(
   id: string,
   input: ContactInput
 ): Promise<ContactSubmission | null> {
-  const submissions = await readContactSubmissions();
-  const index = submissions.findIndex((submission) => submission.id === id);
-  if (index === -1) return null;
-
-  const updated: ContactSubmission = { ...submissions[index], ...input };
-  submissions[index] = updated;
-  await writeContactSubmissions(submissions);
-
-  return updated;
+  try {
+    const row = await prisma.contactMessage.update({
+      where: { id },
+      data: {
+        name: input.name,
+        email: input.email,
+        message: input.message,
+        categoryId: input.categoryId,
+        projectId: input.projectId || null,
+      },
+      include: messageInclude,
+    });
+    return toContactSubmission(row);
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteContactSubmission(id: string): Promise<boolean> {
-  const submissions = await readContactSubmissions();
-  const remaining = submissions.filter((submission) => submission.id !== id);
-  if (remaining.length === submissions.length) return false;
-
-  await writeContactSubmissions(remaining);
-  return true;
+  try {
+    await prisma.contactMessage.delete({ where: { id } });
+    return true;
+  } catch {
+    return false;
+  }
 }

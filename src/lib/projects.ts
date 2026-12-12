@@ -1,6 +1,5 @@
-import { randomUUID } from "crypto";
-import { promises as fs } from "fs";
-import path from "path";
+import type { Project as ProjectRow } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
 
 export type ProjectFeature = {
   title: string;
@@ -35,19 +34,26 @@ export type Project = {
   createdAt: string;
 };
 
-function projectsDataFile(): string {
-  return path.join(process.cwd(), "data", "projects.json");
+function toProject(row: ProjectRow): Project {
+  const features = Array.isArray(row.features) ? row.features : [];
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    context: row.context,
+    summary: row.summary,
+    overview: row.overview,
+    features: features as ProjectFeature[],
+    tech: row.tech,
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 export async function readProjects(): Promise<Project[]> {
-  try {
-    const parsed: unknown = JSON.parse(
-      await fs.readFile(projectsDataFile(), "utf8")
-    );
-    return Array.isArray(parsed) ? (parsed as Project[]) : [];
-  } catch {
-    return [];
-  }
+  const rows = await prisma.project.findMany({
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(toProject);
 }
 
 function isValidSlug(value: string): boolean {
@@ -89,61 +95,53 @@ export async function slugTaken(
   slug: string,
   exceptId?: string
 ): Promise<boolean> {
-  const projects = await readProjects();
-  return projects.some((p) => p.slug === slug && p.id !== exceptId);
+  const count = await prisma.project.count({
+    where: { slug, ...(exceptId ? { id: { not: exceptId } } : {}) },
+  });
+  return count > 0;
 }
 
 export async function saveProject(input: ProjectInput): Promise<Project> {
-  const project: Project = {
-    id: randomUUID(),
-    ...input,
-    features: [],
-    createdAt: new Date().toISOString(),
-  };
-
-  const projects = await readProjects();
-  projects.push(project);
-
-  const dataDir = path.dirname(projectsDataFile());
-  await fs.mkdir(dataDir, { recursive: true });
-  await fs.writeFile(
-    projectsDataFile(),
-    JSON.stringify(projects, null, 2) + "\n",
-    "utf8"
-  );
-
-  return project;
+  const row = await prisma.project.create({
+    data: {
+      slug: input.slug,
+      title: input.title,
+      context: input.context,
+      summary: input.summary,
+      overview: input.overview,
+      features: [],
+      tech: input.tech,
+    },
+  });
+  return toProject(row);
 }
 
 export async function updateProject(
   id: string,
   input: ProjectInput
 ): Promise<Project | null> {
-  const projects = await readProjects();
-  const index = projects.findIndex((project) => project.id === id);
-  if (index === -1) return null;
-
-  const updated: Project = { ...projects[index], ...input };
-  projects[index] = updated;
-
-  await fs.writeFile(
-    projectsDataFile(),
-    JSON.stringify(projects, null, 2) + "\n",
-    "utf8"
-  );
-
-  return updated;
+  try {
+    const row = await prisma.project.update({
+      where: { id },
+      data: {
+        title: input.title,
+        context: input.context,
+        summary: input.summary,
+        overview: input.overview,
+        tech: input.tech,
+      },
+    });
+    return toProject(row);
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteProject(id: string): Promise<boolean> {
-  const projects = await readProjects();
-  const remaining = projects.filter((project) => project.id !== id);
-  if (remaining.length === projects.length) return false;
-
-  await fs.writeFile(
-    projectsDataFile(),
-    JSON.stringify(remaining, null, 2) + "\n",
-    "utf8"
-  );
-  return true;
+  try {
+    await prisma.project.delete({ where: { id } });
+    return true;
+  } catch {
+    return false;
+  }
 }
