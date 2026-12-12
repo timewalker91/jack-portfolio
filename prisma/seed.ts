@@ -87,18 +87,6 @@ const blogPosts = [
       "Everyone is building AI companions. Very few are building AI companions that remember. Memory — across voice, vision, and text — is what turns a chatbot into a companion.\n\nAt the AWS x A10 Hack 2026, my team of four built Aide-commerce: an AI shopping agent with its own identity, every action checked, and a kill switch that refuses the agent's next request in about 0.7 seconds. Building it convinced me that trust and control matter more than raw model quality — especially for devices that share your daily life.\n\nMultimodal memory and companion devices raise the stakes, because they see and hear everything. The questions I keep coming back to: What should be remembered? Who is allowed to replay a memory? How does a user stop the device mid-task, and how fast does it comply?\n\nMy answer, borrowed from years in crypto investment and business development: design for accountability first. Identity, auditability, and an instant off switch aren't compliance checkboxes — they are the product.",
     createdAt: new Date("2026-11-15T06:54:39.913Z"),
   },
-  {
-    id: "6b92598d-95ce-495e-b366-4fe66e056356",
-    title: "How to do edge AI",
-    content: "I'll teach you how to build edge AI.",
-    createdAt: new Date("2026-11-15T07:49:29.504Z"),
-  },
-  {
-    id: "27d2455d-8a8c-4fb5-927b-8e39eb130fb9",
-    title: "How to build edge AI",
-    content: "Model, Battery and system.",
-    createdAt: new Date("2026-11-15T07:53:33.757Z"),
-  },
 ];
 
 const events = [

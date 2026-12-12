@@ -64,9 +64,9 @@ Copy `.env.example` to `.env` and adjust. All values below are safe local exampl
 | Variable | Example value | Used by |
 | --- | --- | --- |
 | `POSTGRES_USER` | `portfolio` | the `db` container |
-| `POSTGRES_PASSWORD` | `portfolio-dev-password` | the `db` container |
+| `POSTGRES_PASSWORD` | `change-me` | the `db` container |
 | `POSTGRES_DB` | `portfolio` | the `db` container |
-| `DATABASE_URL` | `postgresql://portfolio:portfolio-dev-password@localhost:5432/portfolio` | Prisma CLI and the app in local dev; inside Docker, `docker-compose.yml` overrides it to point at the `db` service |
+| `DATABASE_URL` | `postgresql://portfolio:change-me@localhost:5432/portfolio` | Prisma CLI and the app in local dev; inside Docker, `docker-compose.yml` overrides it to point at the `db` service |
 
 ## Routes
 
