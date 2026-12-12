@@ -1,13 +1,36 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ContactErrors } from "@/lib/contact";
+import type {
+  ContactCategoryInfo,
+  ContactErrors,
+  ContactProjectInfo,
+} from "@/lib/contact";
 
 const DRAFT_KEY = "contact-me-draft";
 
-type Draft = { name: string; email: string; message: string };
+type Draft = {
+  name: string;
+  email: string;
+  message: string;
+  categoryId: string;
+  projectId: string;
+};
 
-const emptyDraft: Draft = { name: "", email: "", message: "" };
+const emptyDraft: Draft = {
+  name: "",
+  email: "",
+  message: "",
+  categoryId: "",
+  projectId: "",
+};
+
+type ContactOptions = {
+  categories: ContactCategoryInfo[];
+  projects: ContactProjectInfo[];
+};
+
+const emptyOptions: ContactOptions = { categories: [], projects: [] };
 
 const fieldClassName =
   "w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm text-zinc-900 outline-none transition-colors focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-zinc-100";
@@ -24,6 +47,7 @@ export default function ContactForm() {
     "idle" | "sending" | "success" | "error"
   >("idle");
   const [draftSaved, setDraftSaved] = useState(false);
+  const [options, setOptions] = useState<ContactOptions>(emptyOptions);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,8 +61,18 @@ export default function ContactForm() {
           name: typeof draft.name === "string" ? draft.name : "",
           email: typeof draft.email === "string" ? draft.email : "",
           message: typeof draft.message === "string" ? draft.message : "",
+          categoryId:
+            typeof draft.categoryId === "string" ? draft.categoryId : "",
+          projectId:
+            typeof draft.projectId === "string" ? draft.projectId : "",
         };
-        if (restored.name || restored.email || restored.message) {
+        if (
+          restored.name ||
+          restored.email ||
+          restored.message ||
+          restored.categoryId ||
+          restored.projectId
+        ) {
           setValues(restored);
           setDraftSaved(true);
         }
@@ -47,6 +81,41 @@ export default function ContactForm() {
       }
     };
     const timer = window.setTimeout(restore, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/contact-options");
+        if (!res.ok) return;
+        const data = (await res.json()) as ContactOptions;
+        if (cancelled) return;
+        const loaded: ContactOptions = {
+          categories: Array.isArray(data.categories) ? data.categories : [],
+          projects: Array.isArray(data.projects) ? data.projects : [],
+        };
+        setOptions(loaded);
+        setValues((prev) => ({
+          ...prev,
+          categoryId: loaded.categories.some((c) => c.id === prev.categoryId)
+            ? prev.categoryId
+            : "",
+          projectId:
+            !prev.projectId ||
+            loaded.projects.some((p) => p.id === prev.projectId)
+              ? prev.projectId
+              : "",
+        }));
+      } catch {
+        return;
+      }
+    };
+    const timer = window.setTimeout(load, 0);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -144,6 +213,55 @@ export default function ContactForm() {
           className={fieldClassName}
         />
         <FieldError message={errors.email} />
+      </div>
+
+      <div>
+        <label
+          htmlFor="categoryId"
+          className="mb-1.5 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+        >
+          Category
+        </label>
+        <select
+          id="categoryId"
+          name="categoryId"
+          required
+          value={values.categoryId}
+          onChange={(e) => update("categoryId", e.target.value)}
+          className={fieldClassName}
+        >
+          <option value="">Pick a reason...</option>
+          {options.categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+        <FieldError message={errors.categoryId} />
+      </div>
+
+      <div>
+        <label
+          htmlFor="projectId"
+          className="mb-1.5 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+        >
+          Project
+        </label>
+        <select
+          id="projectId"
+          name="projectId"
+          value={values.projectId}
+          onChange={(e) => update("projectId", e.target.value)}
+          className={fieldClassName}
+        >
+          <option value="">None</option>
+          {options.projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.title}
+            </option>
+          ))}
+        </select>
+        <FieldError message={errors.projectId} />
       </div>
 
       <div>

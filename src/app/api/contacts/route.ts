@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import {
-  readContactCategories,
   readContactSubmissions,
   saveContactSubmission,
   validateContactInput,
@@ -30,18 +29,12 @@ export async function POST(request: Request) {
   const email = typeof data.email === "string" ? data.email.trim() : "";
   const message = typeof data.message === "string" ? data.message.trim() : "";
 
-  let categoryId = "";
-  let projectId: string | null = null;
-  if (typeof data.categoryId === "string" && data.categoryId.trim()) {
-    categoryId = data.categoryId.trim();
-  } else {
-    const categories = await readContactCategories();
-    categoryId =
-      categories.find((category) => category.name === "Other")?.id ?? "";
-  }
-  if (typeof data.projectId === "string" && data.projectId.trim()) {
-    projectId = data.projectId.trim();
-  }
+  const categoryId =
+    typeof data.categoryId === "string" ? data.categoryId.trim() : "";
+  const projectId =
+    typeof data.projectId === "string" && data.projectId.trim()
+      ? data.projectId.trim()
+      : null;
 
   const errors = await validateContactInput({
     name,

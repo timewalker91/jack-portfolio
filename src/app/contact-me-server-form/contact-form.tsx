@@ -1,8 +1,38 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useActionState } from "react";
+import type {
+  ContactCategoryInfo,
+  ContactProjectInfo,
+} from "@/lib/contact";
 import { submitContact } from "./actions";
 import { initialContactFormState } from "./form-state";
+
+const DRAFT_KEY = "contact-me-server-form-draft";
+
+type Draft = {
+  name: string;
+  email: string;
+  message: string;
+  categoryId: string;
+  projectId: string;
+};
+
+const emptyDraft: Draft = {
+  name: "",
+  email: "",
+  message: "",
+  categoryId: "",
+  projectId: "",
+};
+
+type ContactOptions = {
+  categories: ContactCategoryInfo[];
+  projects: ContactProjectInfo[];
+};
+
+const emptyOptions: ContactOptions = { categories: [], projects: [] };
 
 const fieldClassName =
   "w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm text-zinc-900 outline-none transition-colors focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-zinc-100";
@@ -13,10 +43,103 @@ function FieldError({ message }: { message?: string }) {
 }
 
 export default function ContactForm() {
+  const [values, setValues] = useState<Draft>(emptyDraft);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [options, setOptions] = useState<ContactOptions>(emptyOptions);
   const [state, formAction, pending] = useActionState(
     submitContact,
     initialContactFormState
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    const restore = () => {
+      if (cancelled) return;
+      try {
+        const raw = window.localStorage.getItem(DRAFT_KEY);
+        if (!raw) return;
+        const draft = JSON.parse(raw) as Partial<Draft>;
+        const restored: Draft = {
+          name: typeof draft.name === "string" ? draft.name : "",
+          email: typeof draft.email === "string" ? draft.email : "",
+          message: typeof draft.message === "string" ? draft.message : "",
+          categoryId:
+            typeof draft.categoryId === "string" ? draft.categoryId : "",
+          projectId:
+            typeof draft.projectId === "string" ? draft.projectId : "",
+        };
+        if (
+          restored.name ||
+          restored.email ||
+          restored.message ||
+          restored.categoryId ||
+          restored.projectId
+        ) {
+          setValues(restored);
+          setDraftSaved(true);
+        }
+      } catch {
+        setDraftSaved(false);
+      }
+    };
+    const timer = window.setTimeout(restore, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/contact-options");
+        if (!res.ok) return;
+        const data = (await res.json()) as ContactOptions;
+        if (cancelled) return;
+        const loaded: ContactOptions = {
+          categories: Array.isArray(data.categories) ? data.categories : [],
+          projects: Array.isArray(data.projects) ? data.projects : [],
+        };
+        setOptions(loaded);
+        setValues((prev) => ({
+          ...prev,
+          categoryId: loaded.categories.some((c) => c.id === prev.categoryId)
+            ? prev.categoryId
+            : "",
+          projectId:
+            !prev.projectId ||
+            loaded.projects.some((p) => p.id === prev.projectId)
+              ? prev.projectId
+              : "",
+        }));
+      } catch {
+        return;
+      }
+    };
+    const timer = window.setTimeout(load, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (state.status !== "success") return;
+    const timer = window.setTimeout(() => {
+      setValues(emptyDraft);
+      window.localStorage.removeItem(DRAFT_KEY);
+      setDraftSaved(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [state.status]);
+
+  function update(field: keyof Draft, value: string) {
+    const next = { ...values, [field]: value };
+    setValues(next);
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(next));
+    setDraftSaved(true);
+  }
 
   return (
     <form
@@ -34,6 +157,12 @@ export default function ContactForm() {
         </p>
       ) : null}
 
+      {draftSaved && state.status !== "success" ? (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400" role="note">
+          Draft saved
+        </p>
+      ) : null}
+
       <div>
         <label
           htmlFor="name"
@@ -46,6 +175,8 @@ export default function ContactForm() {
           name="name"
           type="text"
           autoComplete="name"
+          value={values.name}
+          onChange={(e) => update("name", e.target.value)}
           className={fieldClassName}
         />
         <FieldError message={state.errors.name} />
@@ -63,9 +194,60 @@ export default function ContactForm() {
           name="email"
           type="email"
           autoComplete="email"
+          value={values.email}
+          onChange={(e) => update("email", e.target.value)}
           className={fieldClassName}
         />
         <FieldError message={state.errors.email} />
+      </div>
+
+      <div>
+        <label
+          htmlFor="categoryId"
+          className="mb-1.5 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+        >
+          Category
+        </label>
+        <select
+          id="categoryId"
+          name="categoryId"
+          required
+          value={values.categoryId}
+          onChange={(e) => update("categoryId", e.target.value)}
+          className={fieldClassName}
+        >
+          <option value="">Pick a reason...</option>
+          {options.categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+        <FieldError message={state.errors.categoryId} />
+      </div>
+
+      <div>
+        <label
+          htmlFor="projectId"
+          className="mb-1.5 block text-sm font-medium text-zinc-900 dark:text-zinc-100"
+        >
+          Project
+        </label>
+        <select
+          id="projectId"
+          name="projectId"
+          value={values.projectId}
+          onChange={(e) => update("projectId", e.target.value)}
+          className={fieldClassName}
+        >
+          <option value="">None</option>
+          {options.projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.title}
+            </option>
+          ))}
+        </select>
+        <FieldError message={state.errors.projectId} />
       </div>
 
       <div>
@@ -75,7 +257,14 @@ export default function ContactForm() {
         >
           Message
         </label>
-        <textarea id="message" name="message" rows={5} className={fieldClassName} />
+        <textarea
+          id="message"
+          name="message"
+          rows={5}
+          value={values.message}
+          onChange={(e) => update("message", e.target.value)}
+          className={fieldClassName}
+        />
         <FieldError message={state.errors.message} />
       </div>
 

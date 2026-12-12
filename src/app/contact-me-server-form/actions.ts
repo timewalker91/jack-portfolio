@@ -1,7 +1,6 @@
 "use server";
 
 import {
-  readContactCategories,
   saveContactSubmission,
   validateContactInput,
 } from "@/lib/contact";
@@ -14,24 +13,23 @@ export async function submitContact(
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const message = String(formData.get("message") ?? "").trim();
-
-  const categories = await readContactCategories();
-  const categoryId =
-    categories.find((category) => category.name === "Other")?.id ?? "";
+  const categoryId = String(formData.get("categoryId") ?? "").trim();
+  const projectIdRaw = String(formData.get("projectId") ?? "").trim();
+  const projectId = projectIdRaw || null;
 
   const errors = await validateContactInput({
     name,
     email,
     message,
     categoryId,
-    projectId: null,
+    projectId,
   });
 
   if (Object.keys(errors).length > 0) {
     return { status: "error", errors };
   }
 
-  await saveContactSubmission({ name, email, message, categoryId, projectId: null });
+  await saveContactSubmission({ name, email, message, categoryId, projectId });
 
   return { status: "success", errors: {} };
 }
