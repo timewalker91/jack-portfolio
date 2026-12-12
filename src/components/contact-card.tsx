@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ContactSubmission } from "@/lib/contact";
 import { relativeTime } from "@/lib/relative-time";
 
@@ -30,6 +31,19 @@ export default function ContactCard({
             {relativeTime(submission.submittedAt)}
           </span>
         </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="rounded-full border border-zinc-300 bg-white px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+            {submission.category.name}
+          </span>
+          {submission.project ? (
+            <Link
+              href={`/projects/${submission.project.slug}`}
+              className="text-xs font-medium text-zinc-600 underline underline-offset-2 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+            >
+              {submission.project.title}
+            </Link>
+          ) : null}
+        </div>
         <p className="mt-3 leading-7 text-zinc-600 dark:text-zinc-400">
           {submission.message}
         </p>
