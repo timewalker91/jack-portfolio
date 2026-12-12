@@ -1,0 +1,58 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+model Category {
+  id       String           @id @default(uuid())
+  name     String           @unique
+  messages ContactMessage[]
+}
+
+model ContactMessage {
+  id          String    @id @default(uuid())
+  name        String
+  email       String
+  message     String
+  submittedAt DateTime  @default(now())
+  categoryId  String
+  category    Category  @relation(fields: [categoryId], references: [id])
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([categoryId])
+  @@index([projectId])
+}
+
+model Project {
+  id       String           @id @default(uuid())
+  slug     String           @unique
+  title    String
+  context  String
+  summary  String
+  overview String
+  features Json
+  tech     String[]
+  createdAt DateTime        @default(now())
+  messages ContactMessage[]
+}
+
+model BlogPost {
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  createdAt DateTime @default(now())
+}
+
+model Event {
+  id        String   @id @default(uuid())
+  name      String
+  eventLink String
+  myLink    String
+  takeaway  String
+  createdAt DateTime @default(now())
+}
